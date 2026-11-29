@@ -27,7 +27,7 @@ x-service-default: &service-default
 
 services:
   caddy:
-    image: caddy:2-alpine
+    build: ./caddy
     container_name: caddy
     restart: unless-stopped
     ports:
@@ -38,6 +38,7 @@ services:
       SEERR_DOMAIN: "${SEERR_DOMAIN}"
       NTFY_DOMAIN: "${NTFY_DOMAIN}"
       ACME_EMAIL: "${ACME_EMAIL}"
+      CLOUDFLARE_API_TOKEN: "${CLOUDFLARE_API_TOKEN}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy:/data

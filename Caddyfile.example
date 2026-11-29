@@ -1,6 +1,11 @@
 {
 	email {$ACME_EMAIL}
 
+	# Cloudflare is proxied (orange cloud), so issue certs via DNS-01 instead of
+	# HTTP-01. Requires the custom image built from ./caddy.
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	tls_resolvers 1.1.1.1
+
     servers {
         trusted_proxies static private_ranges
     }

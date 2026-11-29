@@ -85,7 +85,7 @@ Configure the following variables in your `.env` file:
 | `OPENROUTER_API_KEY` | API key for OpenRouter, used by Open WebUI to reach models | — |
 | `WEBUI_ADMIN_EMAIL` | Email for the Open WebUI admin account (bootstrap on first start only) | — |
 | `WEBUI_ADMIN_PASSWORD` | Password for the Open WebUI admin account (bootstrap on first start only) | — |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with `Zone:DNS:Edit` on the target zone | — |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with `Zone:DNS:Edit` and `Zone:Zone:Read` (used by `cloudflare-ddns` and Caddy's DNS-01 challenge) | — |
 | `CLOUDFLARE_ZONE_ID` | Zone ID that owns the record(s) to update | — |
 | `CLOUDFLARE_RECORD_NAME` | Comma-separated record name(s), e.g. `home.example.com` | — |
 | `CLOUDFLARE_RECORD_TYPE` | Record type to manage (`A` or `AAAA`) | A |
@@ -105,8 +105,8 @@ cp Caddyfile.example Caddyfile
 nvim .env  # or use your preferred editor
 nvim Caddyfile
 
-# Start all services
-docker-compose up -d
+# Start all services (builds the custom Caddy image)
+docker-compose up -d --build
 
 # Check status
 docker-compose ps
@@ -170,7 +170,7 @@ docker-compose down
 
 ```bash
 docker-compose pull  # Update images
-docker-compose up -d --remove-orphans
+docker-compose up -d --remove-orphans --build  # --build picks up caddy/Dockerfile changes
 ```
 
 ### Directory Structure
@@ -178,6 +178,7 @@ docker-compose up -d --remove-orphans
 ```
 .
 ├── Caddyfile           # Caddy reverse proxy configuration
+├── caddy/              # Caddy image built with the Cloudflare DNS plugin
 ├── data/               # Persistent data for Caddy
 ├── config/             # Configuration files
 │   ├── caddy/         # Caddy certificates and config
@@ -190,7 +191,7 @@ docker-compose up -d --remove-orphans
 ### Notes
 
 - The `runtime: nvidia` directive on Jellyfin requires NVIDIA drivers installed on the host;
-- Caddy automatically handles HTTPS with Let's Encrypt when a valid domain is configured;
+- Caddy automatically handles HTTPS with Let's Encrypt when a valid domain is configured, using the DNS-01 challenge (`acme_dns` global option) because the names are proxied through Cloudflare; that plugin is not in the stock image, so `caddy/Dockerfile` builds one with `caddy-dns/cloudflare`; rebuild with `docker compose up -d --build caddy` after changing it;
 - The *arr apps use the same user/group IDs (PUID/PGID) for proper file permissions;
 - Torrent downloads are stored in `$TORRENTS_PATH`, which should be mapped to `/torrents` inside containers;
 - `cloudflare-ddns` uses the [cloudflare-python](https://github.com/cloudflare/cloudflare-python) SDK to check the host's public IP on an interval and update the configured DNS record(s) when it changes; create a scoped API token (Zone:DNS:Edit) rather than a Global API Key; `CLOUDFLARE_RECORD_NAME` accepts a comma-separated list, so it can manage the Jellyfin, Seerr and ntfy names;
