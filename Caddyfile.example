@@ -8,9 +8,17 @@
 
 {$JELLYFIN_DOMAIN} {
     @blocked {
-        not remote_ip 192.168.1.0/24
+        not remote_ip 192.168.0.0/24
     }
     respond @blocked 403
 
 	reverse_proxy jellyfin:8096
+}
+
+{$SEERR_DOMAIN} {
+	reverse_proxy seerr:5055
+}
+
+{$NTFY_DOMAIN} {
+	reverse_proxy ntfy:80
 }

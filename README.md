@@ -14,6 +14,8 @@ This repository contains a simple template for a personal media server with stre
     - Prowlar: `9696/HTTP`
     - qBittorrent: `3344/HTTP`
     - Bazarr: `6767/HTTP`
+    - Seerr: `5055/HTTP`
+    - ntfy: `2586/HTTP`
     - Open WebUI: `8080/HTTP`
 - Access each application web-interfaces and configure them accordingly;
 
@@ -31,7 +33,9 @@ This repository contains a Docker Compose configuration for setting up a Jellyfi
 - **Radarr** - Movie management
 - **Sonarr** - TV show management
 - **Bazarr** - Subtitle management
+- **Seerr** - Request management and discovery UI for Jellyfin (the Jellyseerr successor)
 - **Open WebUI** - LLM chat interface for the household, using external OpenAI-compatible APIs (OpenRouter)
+- **ntfy** - Self-hosted push notifications over HTTP (web and mobile apps)
 - **cloudflare-ddns** - Keeps a Cloudflare DNS record pointed at this host's current public IP
 
 ### Attaching Services from Other Repositories
@@ -69,6 +73,7 @@ Configure the following variables in your `.env` file:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `JELLYFIN_DOMAIN` | Domain name for automatic HTTPS | — |
+| `SEERR_DOMAIN` | Public hostname for Seerr, e.g. `requests.example.com` (also used by Caddy) | — |
 | `ACME_EMAIL` | Email for Let's Encrypt notifications | — |
 | `MEDIA_PATH` | Path to Jellyfin media collection | — |
 | `MEDIA_2_PATH` | Path to secondary media collection | — |
@@ -87,12 +92,13 @@ Configure the following variables in your `.env` file:
 | `CLOUDFLARE_TTL` | TTL applied to managed records | 300 |
 | `CLOUDFLARE_PROXIED` | Whether managed records are proxied through Cloudflare | false |
 | `CF_DDNS_INTERVAL_SECONDS` | Seconds between public IP checks | 300 |
+| `NTFY_DOMAIN` | Public hostname for ntfy, e.g. `ntfy.example.com` (also used by Caddy) | — |
 
 ### Quick Start
 
 ```bash
 # Copy environment file template (if provided) and Caddy
-cp .env.example .env
+cp env.example .env
 cp Caddyfile.example Caddyfile
 
 # Edit .env with your values
@@ -114,9 +120,45 @@ docker-compose ps
 - Radarr: `http://<LAN_IP>:7878`
 - Sonarr: `http://<LAN_IP>:8989`
 - Bazarr: `http://<LAN_IP>:6767`
+- Seerr: `https://<SEERR_DOMAIN>` (or `http://<LAN_IP>:5055`)
+- ntfy: `http://<LAN_IP>:2586` (or `https://<NTFY_DOMAIN>`)
 - Open WebUI: `http://<LAN_IP>:8080`
 
 `<LAN_IP>` is the value set in `.env`. These ports are bound to that IP only: `localhost`/`127.0.0.1` on the host won't reach them; use the LAN IP directly (or an SSH tunnel to it). Caddy's `80`/`443` remain on all interfaces since they serve the public domain.
+
+### Requests (Seerr)
+
+Seerr runs as UID 1000, so create its config directory before the first start:
+
+```bash
+mkdir -p config/seerr
+sudo chown -R 1000:1000 config/seerr
+```
+
+Set `SEERR_DOMAIN` in `.env` and add it to `CLOUDFLARE_RECORD_NAME` (comma-separated) so Caddy can serve it publicly with automatic HTTPS. Open `http://<LAN_IP>:5055` (or `https://<SEERR_DOMAIN>`), sign in with Jellyfin, then connect the apps by container name:
+
+- Jellyfin: `http://jellyfin:8096`
+- Radarr: `http://radarr:7878`
+- Sonarr: `http://sonarr:8989`
+
+Use the API keys from each app's Settings > General.
+
+### Notifications (ntfy)
+
+Set `NTFY_DOMAIN` in `.env`, point that hostname at this host (add it to `CLOUDFLARE_RECORD_NAME`, comma-separated), and add the `{$NTFY_DOMAIN}` block from `Caddyfile.example` to your `Caddyfile`. The server is private (`auth-default-access: deny-all`), so create a user and a token:
+
+```bash
+docker exec -it ntfy ntfy user add --role=admin homelab
+docker exec -it ntfy ntfy token add homelab
+```
+
+Send a test and subscribe to the same topic in the ntfy app:
+
+```bash
+curl -H "Authorization: Bearer tk_..." -d "hello" https://ntfy.example.com/homelab
+```
+
+Radarr/Sonarr (Settings > Connect) and Seerr (Settings > Notifications) have native ntfy agents; use the same server URL, topic, and credentials or token.
 
 ### Stopping Services
 
@@ -141,7 +183,7 @@ docker-compose up -d --remove-orphans
 │   ├── caddy/         # Caddy certificates and config
 │   └── [service]/     # Each service's config folder
 ├── cache/              # Jellyfin cache
-├── theme/              # qBittorrent themes
+├── themes/             # qBittorrent themes
 └── .env                # Environment variables
 ```
 
@@ -149,8 +191,9 @@ docker-compose up -d --remove-orphans
 
 - The `runtime: nvidia` directive on Jellyfin requires NVIDIA drivers installed on the host;
 - Caddy automatically handles HTTPS with Let's Encrypt when a valid domain is configured;
-- All services use the same user/group IDs (PUID/PGID) for proper file permissions;
+- The *arr apps use the same user/group IDs (PUID/PGID) for proper file permissions;
 - Torrent downloads are stored in `$TORRENTS_PATH`, which should be mapped to `/torrents` inside containers;
-- `cloudflare-ddns` uses the [cloudflare-python](https://github.com/cloudflare/cloudflare-python) SDK to check the host's public IP on an interval and update the configured DNS record(s) when it changes; create a scoped API token (Zone:DNS:Edit) rather than a Global API Key;
+- `cloudflare-ddns` uses the [cloudflare-python](https://github.com/cloudflare/cloudflare-python) SDK to check the host's public IP on an interval and update the configured DNS record(s) when it changes; create a scoped API token (Zone:DNS:Edit) rather than a Global API Key; `CLOUDFLARE_RECORD_NAME` accepts a comma-separated list, so it can manage the Jellyfin, Seerr and ntfy names;
+- ntfy runs as root (its `config/ntfy` directory will be owned by root) and is private by default; the `docker exec` commands above create the first user and token, without which every publish/subscribe request is denied;
 - Open WebUI: the admin account is created on first startup from `WEBUI_ADMIN_EMAIL`/`WEBUI_ADMIN_PASSWORD` (only when its database is empty), and signup then auto-disables; add household members from Admin Panel > Users, and leave those variables empty only if you accept that the first visitor claims the admin account;
 - Open WebUI does not use PUID/PGID; its `config/open-webui` directory will be owned by root on the host;

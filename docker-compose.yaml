@@ -35,6 +35,8 @@ services:
       - 443:443
     environment:
       JELLYFIN_DOMAIN: "${JELLYFIN_DOMAIN}"
+      SEERR_DOMAIN: "${SEERR_DOMAIN}"
+      NTFY_DOMAIN: "${NTFY_DOMAIN}"
       ACME_EMAIL: "${ACME_EMAIL}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -137,6 +139,19 @@ services:
       - ${LAN_IP:?LAN IP is required in .env - see env.example}:6767:6767
     <<: *service-default
 
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    environment:
+      TZ: ${TZ:-America/Fortaleza}
+      LOG_LEVEL: info
+    volumes:
+      - ./config/seerr:/app/config
+    ports:
+      - ${LAN_IP:?LAN IP is required in .env - see env.example}:5055:5055
+    <<: *service-default
+
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
     container_name: open-webui
@@ -168,6 +183,24 @@ services:
       CLOUDFLARE_TTL: "${CLOUDFLARE_TTL:-300}"
       CLOUDFLARE_PROXIED: "${CLOUDFLARE_PROXIED:-true}"
       CF_DDNS_INTERVAL_SECONDS: "${CF_DDNS_INTERVAL_SECONDS:-300}"
+    <<: *service-default
+
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: ntfy
+    command: serve
+    environment:
+      TZ: ${TZ:-America/Fortaleza}
+      NTFY_BASE_URL: "https://${NTFY_DOMAIN:?NTFY_DOMAIN is required in .env - see env.example}"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/cache/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_ENABLE_LOGIN: "true"
+    volumes:
+      - ./config/ntfy:/var/cache/ntfy
+    ports:
+      - ${LAN_IP:?LAN IP is required in .env - see env.example}:2586:80
     <<: *service-default
 
   flaresolverr:
